@@ -1,0 +1,75 @@
+import { useEffect, useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { DEFAULT_API_URL } from "@/lib/audit-api";
+
+interface ApiSettingsModalProps {
+  open: boolean;
+  apiUrl: string;
+  onOpenChange: (open: boolean) => void;
+  onSave: (url: string) => void;
+}
+
+export function ApiSettingsModal({ open, apiUrl, onOpenChange, onSave }: ApiSettingsModalProps) {
+  const [value, setValue] = useState(apiUrl);
+
+  useEffect(() => {
+    if (open) setValue(apiUrl);
+  }, [open, apiUrl]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Backend connection</DialogTitle>
+          <DialogDescription>
+            The audit request is sent as multipart/form-data with the field name{" "}
+            <span className="font-mono text-foreground">file</span>.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="api-url" className="text-xs uppercase tracking-widest">
+              Audit endpoint
+            </Label>
+            <Input
+              id="api-url"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              spellCheck={false}
+              className="font-mono text-xs"
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Default from VITE_API_URL:{" "}
+            <span className="font-mono text-foreground">{DEFAULT_API_URL}</span>
+          </p>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setValue(DEFAULT_API_URL)}>
+            Reset
+          </Button>
+          <Button
+            onClick={() => {
+              onSave(value);
+              onOpenChange(false);
+            }}
+          >
+            Save endpoint
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
