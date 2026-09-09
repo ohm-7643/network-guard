@@ -136,7 +136,7 @@ username admin privilege 15 password 0 admin
 !
 interface GigabitEthernet0/0
  description WAN uplink
- ip address 203.0.113.2 255.255.255.０
+ ip address 203.0.113.2 255.255.255.0
  no ip access-group WAN-IN in
 !
 line con 0
