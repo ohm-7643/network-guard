@@ -7,8 +7,8 @@ export interface Finding {
   status: FindingStatus;
   severity: Severity;
   message: string;
-  recommendation?: string;
-  cli?: string;
+  recommendation?: string | undefined;
+  cli?: string | undefined;
 }
 
 export interface AuditReport {
