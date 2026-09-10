@@ -55,13 +55,14 @@ function AuditorPage() {
   const [connected, setConnected] = useState<boolean | null>(null);
   const [demoMode, setDemoMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [vendor, setVendor] = useState<Vendor>("cisco");
   const [file, setFile] = useState<File | null>(null);
   const [scanning, setScanning] = useState(false);
   const [report, setReport] = useState<AuditReport | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    setUrl(getApiUrl());
+    setUrl(getApiBaseUrl());
   }, []);
 
   useEffect(() => {
@@ -74,34 +75,40 @@ function AuditorPage() {
     };
   }, [apiUrl]);
 
-  const selectFile = useCallback((next: File | null) => {
-    setError(null);
-    if (!next) {
-      setFile(null);
-      return;
-    }
-    const problem = validateFile(next);
-    if (problem) {
-      setFile(null);
-      setError(new AuditError("parse", problem));
-      return;
-    }
-    setFile(next);
-  }, []);
+  const selectFile = useCallback(
+    (next: File | null) => {
+      setError(null);
+      if (!next) {
+        setFile(null);
+        return;
+      }
+      const problem = validateFile(next, vendor);
+      if (problem) {
+        setFile(null);
+        setError(new AuditError("parse", problem));
+        return;
+      }
+      setFile(next);
+    },
+    [vendor],
+  );
 
   const [sampleKind, setSampleKind] = useState<SampleKind>("insecure");
+
+  const changeVendor = useCallback((next: Vendor) => {
+    setVendor(next);
+    setFile(null);
+    setReport(null);
+    setError(null);
+  }, []);
 
   const loadSample = useCallback(
     (kind: SampleKind) => {
       setSampleKind(kind);
-      const body = kind === "secure" ? SECURE_CISCO_CONFIG : INSECURE_CISCO_CONFIG;
-      const name =
-        kind === "secure"
-          ? "sec-rtr-01_running-config.cfg"
-          : "bad-rtr-01_running-config.cfg";
+      const { name, body } = sampleConfig(vendor, kind);
       selectFile(new File([body], name, { type: "text/plain" }));
     },
-    [selectFile],
+    [selectFile, vendor],
   );
 
   const handleRun = useCallback(async () => {
@@ -112,7 +119,9 @@ function AuditorPage() {
     const started = Date.now();
 
     try {
-      const result = demoMode ? buildDemoReport(sampleKind) : await runAudit(file, apiUrl);
+      const result = demoMode
+        ? buildDemoReport(sampleKind, vendor)
+        : await runAudit(file, vendor, apiUrl);
       const elapsed = Date.now() - started;
       if (elapsed < 3600) await new Promise((r) => setTimeout(r, 3600 - elapsed));
       setReport(result);
@@ -123,7 +132,7 @@ function AuditorPage() {
     } finally {
       setScanning(false);
     }
-  }, [file, demoMode, apiUrl, sampleKind]);
+  }, [file, demoMode, apiUrl, sampleKind, vendor]);
 
   const reset = () => {
     setFile(null);
