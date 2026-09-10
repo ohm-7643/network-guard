@@ -82,12 +82,20 @@ function AuditorPage() {
     setFile(next);
   }, []);
 
-  const loadSample = useCallback(() => {
-    const sample = new File([SAMPLE_CISCO_CONFIG], "edge-rtr-01_running-config.cfg", {
-      type: "text/plain",
-    });
-    selectFile(sample);
-  }, [selectFile]);
+  const [sampleKind, setSampleKind] = useState<SampleKind>("insecure");
+
+  const loadSample = useCallback(
+    (kind: SampleKind) => {
+      setSampleKind(kind);
+      const body = kind === "secure" ? SECURE_CISCO_CONFIG : INSECURE_CISCO_CONFIG;
+      const name =
+        kind === "secure"
+          ? "sec-rtr-01_running-config.cfg"
+          : "bad-rtr-01_running-config.cfg";
+      selectFile(new File([body], name, { type: "text/plain" }));
+    },
+    [selectFile],
+  );
 
   const handleRun = useCallback(async () => {
     if (!file) return;
