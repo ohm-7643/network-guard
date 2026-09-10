@@ -2,13 +2,15 @@ export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 export type FindingStatus = "PASS" | "FAIL";
 
 export interface Finding {
-  id: string;
+  rule_id: string;
   rule: string;
+  framework: string;
   status: FindingStatus;
   severity: Severity;
   message: string;
-  recommendation?: string | undefined;
-  cli?: string | undefined;
+  evidence: string;
+  recommendation: string;
+  cli_remediation: string;
 }
 
 export interface AuditReport {
@@ -38,6 +40,13 @@ function pick<T>(obj: Record<string, unknown>, keys: string[]): T | undefined {
   return undefined;
 }
 
+function str(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map((v) => str(v)).join("\n");
+  return String(value);
+}
+
 /** Tolerant normalizer: FastAPI backends vary in field naming. */
 export function normalizeReport(raw: unknown): AuditReport {
   const root = (raw ?? {}) as Record<string, unknown>;
@@ -56,15 +65,17 @@ export function normalizeReport(raw: unknown): AuditReport {
     const status: FindingStatus =
       statusRaw.startsWith("PASS") || statusRaw === "OK" || statusRaw === "TRUE" ? "PASS" : "FAIL";
     return {
-      id: String(pick<string>(item, ["id", "rule_id", "check_id"]) ?? `finding-${i + 1}`),
-      rule: String(
-        pick<string>(item, ["rule", "rule_name", "name", "title", "check"]) ?? `Rule ${i + 1}`,
-      ),
+      rule_id: str(pick(item, ["rule_id", "id", "check_id"]) ?? `finding-${i + 1}`),
+      rule: str(pick(item, ["rule", "rule_name", "name", "title", "check"]) ?? `Rule ${i + 1}`),
+      framework: str(pick(item, ["framework", "benchmark", "standard", "compliance"])),
       status,
       severity: toSeverity(pick(item, ["severity", "risk", "level"])),
-      message: String(pick<string>(item, ["message", "description", "detail", "details"]) ?? ""),
-      recommendation: pick<string>(item, ["recommendation", "remediation", "fix", "advice"]),
-      cli: pick<string>(item, ["cli", "command", "commands", "cli_fix", "config"]),
+      message: str(pick(item, ["message", "description", "detail", "details"])),
+      evidence: str(pick(item, ["evidence", "matched", "match", "observed", "config_line"])),
+      recommendation: str(pick(item, ["recommendation", "remediation", "fix", "advice"])),
+      cli_remediation: str(
+        pick(item, ["cli_remediation", "cli", "command", "commands", "cli_fix", "config"]),
+      ),
     };
   });
 
@@ -89,7 +100,9 @@ export function normalizeReport(raw: unknown): AuditReport {
   for (const f of findings) if (f.status === "FAIL") severityCounts[f.severity] += 1;
 
   return {
-    hostname: String(pick<string>(data, ["hostname", "host_name", "device", "device_name"]) ?? "Unknown device"),
+    hostname: String(
+      pick<string>(data, ["hostname", "host_name", "device", "device_name"]) ?? "Unknown device",
+    ),
     vendor: String(pick<string>(data, ["vendor", "platform"]) ?? "Cisco"),
     timestamp: String(
       pick<string>(data, ["timestamp", "audited_at", "generated_at", "time"]) ??
@@ -119,164 +132,243 @@ export function scoreTier(score: number): ScoreTier {
 
 export const SEVERITY_ORDER = SEVERITIES;
 
-export const SAMPLE_CISCO_CONFIG = `!
+export type SampleKind = "insecure" | "secure";
+
+export const INSECURE_CISCO_CONFIG = `!
 version 15.2
 service timestamps debug datetime msec
 no service password-encryption
 !
-hostname EDGE-RTR-01
+hostname BAD-RTR-01
 !
 enable password cisco123
 !
-no aaa new-model
-!
 ip domain-name corp.example.com
-!
-username admin privilege 15 password 0 admin
-!
-interface GigabitEthernet0/0
- description WAN uplink
- ip address 203.0.113.2 255.255.255.0
- no ip access-group WAN-IN in
 !
 line con 0
  exec-timeout 0 0
- no login
 line vty 0 4
  transport input telnet
- exec-timeout 0 0
  password cisco
 !
-snmp-server community public RO
-!
-no logging buffered
-no ntp server 10.0.0.1
+ip ssh version 1
 !
 end
 `;
 
-export function buildDemoReport(): AuditReport {
+export const SECURE_CISCO_CONFIG = `!
+version 15.2
+service timestamps debug datetime msec
+service password-encryption
+!
+hostname SEC-RTR-01
+!
+enable secret 9 $9$Xh2kQ0pLm3RtE1
+!
+ip domain-name corp.example.com
+crypto key generate rsa modulus 2048
+ip ssh version 2
+!
+line con 0
+ exec-timeout 5 0
+line vty 0 4
+ transport input ssh
+ exec-timeout 5 0
+!
+end
+`;
+
+/** Backwards-compatible alias. */
+export const SAMPLE_CISCO_CONFIG = INSECURE_CISCO_CONFIG;
+
+const CIS = "CIS Cisco IOS 15 Benchmark";
+const NIST = "NIST SP 800-53 Rev.5";
+
+export function buildDemoReport(kind: SampleKind = "insecure"): AuditReport {
+  return kind === "secure" ? secureReport() : insecureReport();
+}
+
+function insecureReport(): AuditReport {
   const findings: Finding[] = [
     {
-      id: "CIS-1.1.1",
-      rule: "Enable secret configured instead of enable password",
+      rule_id: "CIS-1.1.1",
+      rule: "Enable Secret Password",
+      framework: `${CIS} · ${NIST} IA-5`,
       status: "FAIL",
       severity: "CRITICAL",
-      message: "Device uses 'enable password' in cleartext. Privileged mode credentials are recoverable.",
-      recommendation: "Replace the enable password with an MD5/SHA hashed enable secret.",
-      cli: "no enable password\nenable secret 9 <strong-secret>",
+      message:
+        "Privileged EXEC access is protected by a reversible 'enable password' instead of a hashed 'enable secret'.",
+      evidence: "enable password cisco123",
+      recommendation:
+        "Remove the cleartext enable password and configure a type-9 (scrypt) enable secret.",
+      cli_remediation: "configure terminal\n no enable password\n enable secret 9 <strong-secret>\n end\nwrite memory",
     },
     {
-      id: "CIS-1.2.4",
-      rule: "Telnet disabled on VTY lines",
+      rule_id: "CIS-1.2.4",
+      rule: "Telnet Disabled on VTY Lines",
+      framework: `${CIS} · ${NIST} AC-17`,
       status: "FAIL",
       severity: "CRITICAL",
-      message: "VTY lines 0-4 accept 'transport input telnet'; management traffic is unencrypted.",
-      recommendation: "Restrict VTY transport to SSH only and generate RSA keys of at least 2048 bits.",
-      cli: "line vty 0 4\n transport input ssh\ncrypto key generate rsa modulus 2048\nip ssh version 2",
+      message:
+        "VTY lines 0-4 accept Telnet, so management sessions and credentials traverse the network unencrypted.",
+      evidence: "line vty 0 4\n transport input telnet",
+      recommendation: "Restrict VTY transport to SSH only and remove the shared line password.",
+      cli_remediation:
+        "configure terminal\n line vty 0 4\n  transport input ssh\n  login local\n  exec-timeout 5 0\n end\nwrite memory",
     },
     {
-      id: "CIS-1.1.4",
-      rule: "Password encryption service enabled",
+      rule_id: "CIS-1.5.1",
+      rule: "SSH Version 2 Enforced",
+      framework: `${CIS} · ${NIST} SC-8`,
       status: "FAIL",
       severity: "HIGH",
-      message: "'no service password-encryption' leaves line and username passwords in plaintext.",
-      recommendation: "Enable the password encryption service globally.",
-      cli: "service password-encryption",
+      message:
+        "The device negotiates SSH version 1, which has known cryptographic weaknesses and is deprecated.",
+      evidence: "ip ssh version 1",
+      recommendation:
+        "Generate a 2048-bit RSA key pair and force SSH version 2 for all management access.",
+      cli_remediation:
+        "configure terminal\n ip domain-name corp.example.com\n crypto key generate rsa modulus 2048\n ip ssh version 2\n ip ssh time-out 60\n end\nwrite memory",
     },
     {
-      id: "CIS-2.1.1",
-      rule: "AAA new-model enabled",
+      rule_id: "CIS-1.1.4",
+      rule: "Service Password Encryption",
+      framework: `${CIS} · ${NIST} IA-5(1)`,
       status: "FAIL",
       severity: "HIGH",
-      message: "AAA is disabled, so authentication, authorization and accounting are not centrally enforced.",
-      recommendation: "Enable AAA and bind login authentication to a TACACS+/RADIUS group with local fallback.",
-      cli: "aaa new-model\naaa authentication login default group tacacs+ local\naaa authorization exec default group tacacs+ local",
+      message:
+        "Password encryption service is disabled, leaving line and username passwords stored in plaintext in the config.",
+      evidence: "no service password-encryption",
+      recommendation: "Enable the global password-encryption service and re-enter existing passwords.",
+      cli_remediation: "configure terminal\n service password-encryption\n end\nwrite memory",
     },
     {
-      id: "CIS-3.2.1",
-      rule: "SNMP community strings are not default",
-      status: "FAIL",
-      severity: "HIGH",
-      message: "Default read-only community string 'public' detected on snmp-server.",
-      recommendation: "Remove default communities and migrate to SNMPv3 with authPriv.",
-      cli: "no snmp-server community public RO\nsnmp-server group SECURE v3 priv\nsnmp-server user noc SECURE v3 auth sha <auth> priv aes 128 <priv>",
-    },
-    {
-      id: "CIS-1.5.2",
-      rule: "VTY and console exec-timeout configured",
-      status: "FAIL",
-      severity: "MEDIUM",
-      message: "'exec-timeout 0 0' disables idle session timeout on console and VTY lines.",
-      recommendation: "Set an idle timeout of 10 minutes or less on all management lines.",
-      cli: "line con 0\n exec-timeout 9 59\nline vty 0 4\n exec-timeout 9 59",
-    },
-    {
-      id: "CIS-4.1.1",
-      rule: "Inbound ACL applied to WAN interface",
-      status: "FAIL",
-      severity: "MEDIUM",
-      message: "GigabitEthernet0/0 (WAN uplink) has no inbound access-group applied.",
-      recommendation: "Apply a deny-by-default inbound ACL on all untrusted interfaces.",
-      cli: "interface GigabitEthernet0/0\n ip access-group WAN-IN in",
-    },
-    {
-      id: "CIS-5.1.1",
-      rule: "Logging buffered enabled",
-      status: "FAIL",
-      severity: "MEDIUM",
-      message: "Local buffered logging is disabled; incident forensics data is not retained.",
-      recommendation: "Enable buffered logging at informational level and forward to a syslog collector.",
-      cli: "logging buffered 64000 informational\nlogging host 10.10.10.20",
-    },
-    {
-      id: "CIS-5.2.3",
-      rule: "NTP time source configured",
-      status: "FAIL",
-      severity: "LOW",
-      message: "No NTP server configured; log timestamps cannot be correlated reliably.",
-      recommendation: "Configure at least two authenticated NTP servers.",
-      cli: "ntp server 10.0.0.1\nntp server 10.0.0.2",
-    },
-    {
-      id: "CIS-1.3.1",
-      rule: "Hostname configured",
+      rule_id: "CIS-1.3.1",
+      rule: "Hostname Configured",
+      framework: CIS,
       status: "PASS",
       severity: "LOW",
-      message: "Device hostname 'EDGE-RTR-01' is set and follows the naming standard.",
+      message: "Device hostname 'BAD-RTR-01' is configured and follows the naming standard.",
+      evidence: "hostname BAD-RTR-01",
+      recommendation: "",
+      cli_remediation: "",
     },
     {
-      id: "CIS-1.3.2",
-      rule: "IP domain-name configured",
+      rule_id: "CIS-1.3.2",
+      rule: "IP Domain Name Configured",
+      framework: CIS,
       status: "PASS",
       severity: "LOW",
-      message: "ip domain-name corp.example.com is present, required for RSA key generation.",
+      message: "ip domain-name is present, which is required for RSA key generation.",
+      evidence: "ip domain-name corp.example.com",
+      recommendation: "",
+      cli_remediation: "",
     },
     {
-      id: "CIS-5.1.4",
-      rule: "Service timestamps enabled for debug and log",
+      rule_id: "CIS-5.1.4",
+      rule: "Service Timestamps Enabled",
+      framework: `${CIS} · ${NIST} AU-8`,
       status: "PASS",
       severity: "MEDIUM",
-      message: "service timestamps debug datetime msec is configured.",
-    },
-    {
-      id: "CIS-2.3.1",
-      rule: "Interface descriptions present on uplinks",
-      status: "PASS",
-      severity: "LOW",
-      message: "WAN uplink interface carries a description for change management traceability.",
-    },
-    {
-      id: "CIS-1.4.2",
-      rule: "Privileged local account present",
-      status: "PASS",
-      severity: "LOW",
-      message: "A local privilege 15 account exists for break-glass access.",
+      message: "Debug and log timestamps with millisecond precision are enabled.",
+      evidence: "service timestamps debug datetime msec",
+      recommendation: "",
+      cli_remediation: "",
     },
   ];
 
   return normalizeReport({
-    hostname: "EDGE-RTR-01",
+    hostname: "BAD-RTR-01",
+    vendor: "Cisco IOS 15.2",
+    timestamp: new Date().toISOString(),
+    total_rules: findings.length,
+    findings,
+  });
+}
+
+function secureReport(): AuditReport {
+  const findings: Finding[] = [
+    {
+      rule_id: "CIS-1.1.1",
+      rule: "Enable Secret Password",
+      framework: `${CIS} · ${NIST} IA-5`,
+      status: "PASS",
+      severity: "CRITICAL",
+      message: "Privileged EXEC access is protected by a hashed enable secret.",
+      evidence: "enable secret 9 $9$Xh2kQ0pLm3RtE1",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-1.2.4",
+      rule: "Telnet Disabled on VTY Lines",
+      framework: `${CIS} · ${NIST} AC-17`,
+      status: "PASS",
+      severity: "CRITICAL",
+      message: "VTY lines accept SSH only; Telnet is disabled.",
+      evidence: "line vty 0 4\n transport input ssh",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-1.5.1",
+      rule: "SSH Version 2 Enforced",
+      framework: `${CIS} · ${NIST} SC-8`,
+      status: "PASS",
+      severity: "HIGH",
+      message: "SSH version 2 is enforced with a 2048-bit RSA key pair.",
+      evidence: "ip ssh version 2",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-1.1.4",
+      rule: "Service Password Encryption",
+      framework: `${CIS} · ${NIST} IA-5(1)`,
+      status: "PASS",
+      severity: "HIGH",
+      message: "Password encryption service is enabled globally.",
+      evidence: "service password-encryption",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-1.5.2",
+      rule: "Exec Timeout on Management Lines",
+      framework: `${CIS} · ${NIST} AC-11`,
+      status: "PASS",
+      severity: "MEDIUM",
+      message: "Console and VTY lines idle out after 5 minutes.",
+      evidence: "exec-timeout 5 0",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-1.3.1",
+      rule: "Hostname Configured",
+      framework: CIS,
+      status: "PASS",
+      severity: "LOW",
+      message: "Device hostname 'SEC-RTR-01' is configured.",
+      evidence: "hostname SEC-RTR-01",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-5.1.4",
+      rule: "Service Timestamps Enabled",
+      framework: `${CIS} · ${NIST} AU-8`,
+      status: "PASS",
+      severity: "MEDIUM",
+      message: "Debug and log timestamps with millisecond precision are enabled.",
+      evidence: "service timestamps debug datetime msec",
+      recommendation: "",
+      cli_remediation: "",
+    },
+  ];
+
+  return normalizeReport({
+    hostname: "SEC-RTR-01",
     vendor: "Cisco IOS 15.2",
     timestamp: new Date().toISOString(),
     total_rules: findings.length,

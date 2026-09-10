@@ -13,7 +13,13 @@ import { RemediationView } from "@/components/audit/RemediationView";
 import { ErrorAlert } from "@/components/audit/ErrorAlert";
 import { ApiSettingsModal } from "@/components/audit/ApiSettingsModal";
 import { getApiUrl, pingApi, runAudit, setApiUrl, validateFile, AuditError } from "@/lib/audit-api";
-import { buildDemoReport, SAMPLE_CISCO_CONFIG, type AuditReport } from "@/lib/audit-types";
+import {
+  buildDemoReport,
+  INSECURE_CISCO_CONFIG,
+  SECURE_CISCO_CONFIG,
+  type SampleKind,
+  type AuditReport,
+} from "@/lib/audit-types";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -76,12 +82,20 @@ function AuditorPage() {
     setFile(next);
   }, []);
 
-  const loadSample = useCallback(() => {
-    const sample = new File([SAMPLE_CISCO_CONFIG], "edge-rtr-01_running-config.cfg", {
-      type: "text/plain",
-    });
-    selectFile(sample);
-  }, [selectFile]);
+  const [sampleKind, setSampleKind] = useState<SampleKind>("insecure");
+
+  const loadSample = useCallback(
+    (kind: SampleKind) => {
+      setSampleKind(kind);
+      const body = kind === "secure" ? SECURE_CISCO_CONFIG : INSECURE_CISCO_CONFIG;
+      const name =
+        kind === "secure"
+          ? "sec-rtr-01_running-config.cfg"
+          : "bad-rtr-01_running-config.cfg";
+      selectFile(new File([body], name, { type: "text/plain" }));
+    },
+    [selectFile],
+  );
 
   const handleRun = useCallback(async () => {
     if (!file) return;
@@ -91,7 +105,7 @@ function AuditorPage() {
     const started = Date.now();
 
     try {
-      const result = demoMode ? buildDemoReport() : await runAudit(file, apiUrl);
+      const result = demoMode ? buildDemoReport(sampleKind) : await runAudit(file, apiUrl);
       const elapsed = Date.now() - started;
       if (elapsed < 3600) await new Promise((r) => setTimeout(r, 3600 - elapsed));
       setReport(result);
@@ -102,7 +116,7 @@ function AuditorPage() {
     } finally {
       setScanning(false);
     }
-  }, [file, demoMode, apiUrl]);
+  }, [file, demoMode, apiUrl, sampleKind]);
 
   const reset = () => {
     setFile(null);
