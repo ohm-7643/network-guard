@@ -116,7 +116,7 @@ function AuditorPage() {
     } finally {
       setScanning(false);
     }
-  }, [file, demoMode, apiUrl]);
+  }, [file, demoMode, apiUrl, sampleKind]);
 
   const reset = () => {
     setFile(null);
