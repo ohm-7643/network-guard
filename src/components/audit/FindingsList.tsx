@@ -18,7 +18,8 @@ export function FindingsList({ report }: { report: AuditReport }) {
       if (severities.length && !severities.includes(f.severity)) return false;
       if (query) {
         const q = query.toLowerCase();
-        if (!`${f.rule} ${f.message} ${f.id}`.toLowerCase().includes(q)) return false;
+        if (!`${f.rule} ${f.message} ${f.rule_id} ${f.framework} ${f.evidence}`.toLowerCase().includes(q))
+          return false;
       }
       return true;
     });
@@ -78,7 +79,7 @@ export function FindingsList({ report }: { report: AuditReport }) {
             No findings match the current filters.
           </p>
         ) : (
-          filtered.map((f) => <FindingCard key={f.id} finding={f} />)
+          filtered.map((f) => <FindingCard key={f.rule_id} finding={f} />)
         )}
       </div>
     </section>
