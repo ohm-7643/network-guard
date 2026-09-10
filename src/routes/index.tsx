@@ -12,13 +12,20 @@ import { FindingsList } from "@/components/audit/FindingsList";
 import { RemediationView } from "@/components/audit/RemediationView";
 import { ErrorAlert } from "@/components/audit/ErrorAlert";
 import { ApiSettingsModal } from "@/components/audit/ApiSettingsModal";
-import { getApiUrl, pingApi, runAudit, setApiUrl, validateFile, AuditError } from "@/lib/audit-api";
+import {
+  getApiBaseUrl,
+  pingApi,
+  runAudit,
+  setApiBaseUrl,
+  validateFile,
+  AuditError,
+} from "@/lib/audit-api";
 import {
   buildDemoReport,
-  INSECURE_CISCO_CONFIG,
-  SECURE_CISCO_CONFIG,
+  sampleConfig,
   type SampleKind,
   type AuditReport,
+  type Vendor,
 } from "@/lib/audit-types";
 
 export const Route = createFileRoute("/")({

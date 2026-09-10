@@ -23,7 +23,7 @@ export function Header({
     : connected === null
       ? "Checking endpoint"
       : connected
-        ? "Backend reachable"
+        ? "Connected"
         : "Backend unreachable";
 
   const dotClass = demoMode
