@@ -191,8 +191,164 @@ export const SAMPLE_CISCO_CONFIG = INSECURE_CISCO_CONFIG;
 const CIS = "CIS Cisco IOS 15 Benchmark";
 const NIST = "NIST SP 800-53 Rev.5";
 
-export function buildDemoReport(kind: SampleKind = "insecure"): AuditReport {
+export const JUNIPER_SECURE_CONFIG = `system {
+    host-name EDGE-RTR-01;
+    services {
+        ssh;
+    }
+    syslog {
+        host {
+            10.0.0.10 {
+                any info;
+            }
+        }
+    }
+}
+`;
+
+export const JUNIPER_INSECURE_CONFIG = `system {
+    host-name BAD-EDGE-RTR-01;
+    services {
+        telnet;
+    }
+}
+`;
+
+export function sampleConfig(vendor: Vendor, kind: SampleKind): { name: string; body: string } {
+  if (vendor === "juniper") {
+    return kind === "secure"
+      ? { name: "edge-rtr-01.conf", body: JUNIPER_SECURE_CONFIG }
+      : { name: "bad-edge-rtr-01.conf", body: JUNIPER_INSECURE_CONFIG };
+  }
+  return kind === "secure"
+    ? { name: "sec-rtr-01_running-config.cfg", body: SECURE_CISCO_CONFIG }
+    : { name: "bad-rtr-01_running-config.cfg", body: INSECURE_CISCO_CONFIG };
+}
+
+export function buildDemoReport(
+  kind: SampleKind = "insecure",
+  vendor: Vendor = "cisco",
+): AuditReport {
+  if (vendor === "juniper") {
+    return kind === "secure" ? juniperSecureReport() : juniperInsecureReport();
+  }
   return kind === "secure" ? secureReport() : insecureReport();
+}
+
+const JCIS = "CIS Juniper Junos Benchmark";
+
+function juniperInsecureReport(): AuditReport {
+  const findings: Finding[] = [
+    {
+      rule_id: "CIS-JUN-1.1",
+      rule: "Telnet Service Disabled",
+      framework: `${JCIS} · NIST SP 800-53 Rev.5 AC-17`,
+      status: "FAIL",
+      severity: "CRITICAL",
+      message: "The telnet service is enabled, exposing management credentials in cleartext.",
+      evidence: "system { services { telnet; } }",
+      recommendation: "Delete the telnet service and use SSH for all management access.",
+      cli_remediation: "configure\ndelete system services telnet\nset system services ssh\ncommit and-quit",
+    },
+    {
+      rule_id: "CIS-JUN-1.2",
+      rule: "SSH Service Enabled",
+      framework: JCIS,
+      status: "FAIL",
+      severity: "HIGH",
+      message: "No SSH service is configured, so there is no encrypted management path.",
+      evidence: "system { services { telnet; } }",
+      recommendation: "Enable SSH and restrict it to protocol version 2.",
+      cli_remediation: "configure\nset system services ssh protocol-version v2\ncommit and-quit",
+    },
+    {
+      rule_id: "CIS-JUN-3.1",
+      rule: "Remote Syslog Configured",
+      framework: `${JCIS} · NIST SP 800-53 Rev.5 AU-4`,
+      status: "FAIL",
+      severity: "MEDIUM",
+      message: "No remote syslog host is defined, so audit records are not retained off-box.",
+      evidence: "no syslog host stanza found",
+      recommendation: "Forward logs to a central syslog collector.",
+      cli_remediation: "configure\nset system syslog host 10.0.0.10 any info\ncommit and-quit",
+    },
+    {
+      rule_id: "CIS-JUN-1.5",
+      rule: "Hostname Configured",
+      framework: JCIS,
+      status: "PASS",
+      severity: "LOW",
+      message: "Device hostname 'BAD-EDGE-RTR-01' is configured.",
+      evidence: "host-name BAD-EDGE-RTR-01;",
+      recommendation: "",
+      cli_remediation: "",
+    },
+  ];
+
+  return normalizeReport({
+    hostname: "BAD-EDGE-RTR-01",
+    vendor: "Juniper Junos",
+    timestamp: new Date().toISOString(),
+    total_rules: findings.length,
+    findings,
+  });
+}
+
+function juniperSecureReport(): AuditReport {
+  const findings: Finding[] = [
+    {
+      rule_id: "CIS-JUN-1.1",
+      rule: "Telnet Service Disabled",
+      framework: `${JCIS} · NIST SP 800-53 Rev.5 AC-17`,
+      status: "PASS",
+      severity: "CRITICAL",
+      message: "Telnet is not enabled on the device.",
+      evidence: "no telnet stanza under system services",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-JUN-1.2",
+      rule: "SSH Service Enabled",
+      framework: JCIS,
+      status: "PASS",
+      severity: "HIGH",
+      message: "SSH is configured for encrypted management access.",
+      evidence: "system { services { ssh; } }",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-JUN-3.1",
+      rule: "Remote Syslog Configured",
+      framework: `${JCIS} · NIST SP 800-53 Rev.5 AU-4`,
+      status: "PASS",
+      severity: "MEDIUM",
+      message: "Logs are forwarded to remote collector 10.0.0.10.",
+      evidence: "syslog { host { 10.0.0.10 { any info; } } }",
+      recommendation: "",
+      cli_remediation: "",
+    },
+    {
+      rule_id: "CIS-JUN-1.5",
+      rule: "Hostname Configured",
+      framework: JCIS,
+      status: "PASS",
+      severity: "LOW",
+      message: "Device hostname 'EDGE-RTR-01' is configured.",
+      evidence: "host-name EDGE-RTR-01;",
+      recommendation: "",
+      cli_remediation: "",
+    },
+  ];
+
+  return normalizeReport({
+    hostname: "EDGE-RTR-01",
+    vendor: "Juniper Junos",
+    timestamp: new Date().toISOString(),
+    total_rules: findings.length,
+    findings,
+  });
 }
 
 function insecureReport(): AuditReport {
