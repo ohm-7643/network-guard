@@ -67,7 +67,7 @@ export const VENDOR_EXTENSIONS: Record<Vendor, string[]> = {
 };
 
 export function validateFile(file: File, vendor: Vendor = "cisco"): string | null {
-  const allowed = VENDOR_EXTENSIONS[vendor];
+  const allowed = VENDOR_EXTENSIONS[vendor] ?? VENDOR_EXTENSIONS.cisco;
   const lower = file.name.toLowerCase();
   if (!allowed.some((ext) => lower.endsWith(ext))) {
     return `Unsupported file type for ${vendor === "cisco" ? "Cisco IOS" : "Juniper Junos"}. Upload a ${allowed.join(" or ")} configuration file.`;

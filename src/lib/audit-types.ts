@@ -1,3 +1,10 @@
+export type Vendor = "cisco" | "juniper";
+
+export const VENDOR_LABELS: Record<Vendor, string> = {
+  cisco: "Cisco IOS",
+  juniper: "Juniper Junos",
+};
+
 export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 export type FindingStatus = "PASS" | "FAIL";
 
