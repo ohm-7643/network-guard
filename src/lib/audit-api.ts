@@ -1,18 +1,46 @@
-import { normalizeReport, type AuditReport } from "./audit-types";
+import { normalizeReport, type AuditReport, type Vendor } from "./audit-types";
 
-const STORAGE_KEY = "sih26155.apiUrl";
-export const DEFAULT_API_URL =
-  (import.meta.env["VITE_API_URL"] as string | undefined) ?? "http://127.0.0.1:8000/audit/cisco";
+const STORAGE_KEY = "sih26155.apiBaseUrl";
+const LEGACY_KEY = "sih26155.apiUrl";
 
-export function getApiUrl(): string {
-  if (typeof window === "undefined") return DEFAULT_API_URL;
-  return window.localStorage.getItem(STORAGE_KEY) ?? DEFAULT_API_URL;
+function stripEndpoint(url: string): string {
+  return url
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/audit\/(cisco|juniper|arista)$/i, "")
+    .replace(/\/+$/, "");
 }
 
-export function setApiUrl(url: string) {
+function envBase(): string {
+  const fromEnv = import.meta.env["VITE_API_URL"] as string | undefined;
+  if (fromEnv && fromEnv.trim()) return stripEndpoint(fromEnv);
+  if (typeof window !== "undefined" && import.meta.env.PROD) return window.location.origin;
+  return "http://127.0.0.1:8000";
+}
+
+export const DEFAULT_API_BASE_URL = envBase();
+/** Backwards-compatible alias. */
+export const DEFAULT_API_URL = DEFAULT_API_BASE_URL;
+
+export function getApiBaseUrl(): string {
+  if (typeof window === "undefined") return DEFAULT_API_BASE_URL;
+  const stored =
+    window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_KEY);
+  if (!stored) return DEFAULT_API_BASE_URL;
+  const cleaned = stripEndpoint(stored);
+  return cleaned || DEFAULT_API_BASE_URL;
+}
+
+export function setApiBaseUrl(url: string) {
   if (typeof window === "undefined") return;
-  if (url.trim()) window.localStorage.setItem(STORAGE_KEY, url.trim());
+  const cleaned = stripEndpoint(url);
+  window.localStorage.removeItem(LEGACY_KEY);
+  if (cleaned) window.localStorage.setItem(STORAGE_KEY, cleaned);
   else window.localStorage.removeItem(STORAGE_KEY);
+}
+
+export function auditEndpoint(vendor: Vendor, base = getApiBaseUrl()): string {
+  return `${stripEndpoint(base)}/audit/${vendor}`;
 }
 
 export class AuditError extends Error {
@@ -33,12 +61,16 @@ export class AuditError extends Error {
   }
 }
 
-export const ALLOWED_EXTENSIONS = [".cfg", ".txt"];
+export const VENDOR_EXTENSIONS: Record<Vendor, string[]> = {
+  cisco: [".cfg", ".txt"],
+  juniper: [".conf", ".txt"],
+};
 
-export function validateFile(file: File): string | null {
+export function validateFile(file: File, vendor: Vendor = "cisco"): string | null {
+  const allowed = VENDOR_EXTENSIONS[vendor] ?? VENDOR_EXTENSIONS.cisco;
   const lower = file.name.toLowerCase();
-  if (!ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
-    return `Unsupported file type. Upload a .cfg or .txt configuration file.`;
+  if (!allowed.some((ext) => lower.endsWith(ext))) {
+    return `Unsupported file type for ${vendor === "cisco" ? "Cisco IOS" : "Juniper Junos"}. Upload a ${allowed.join(" or ")} configuration file.`;
   }
   if (file.size === 0) return "The selected file is empty.";
   if (file.size > 5 * 1024 * 1024) return "File is larger than 5 MB.";
@@ -51,7 +83,12 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export async function runAudit(file: File, url = getApiUrl()): Promise<AuditReport> {
+export async function runAudit(
+  file: File,
+  vendor: Vendor = "cisco",
+  base = getApiBaseUrl(),
+): Promise<AuditReport> {
+  const url = auditEndpoint(vendor, base);
   const form = new FormData();
   // Never set Content-Type manually — the browser adds the multipart boundary.
   form.append("file", file, file.name);
@@ -60,7 +97,11 @@ export async function runAudit(file: File, url = getApiUrl()): Promise<AuditRepo
   try {
     response = await fetch(url, { method: "POST", body: form });
   } catch {
-    throw new AuditError("network", "Cannot reach the audit backend.", { detail: url });
+    throw new AuditError(
+      "network",
+      "Backend unavailable. Check that the FastAPI server is running and the API URL is correct.",
+      { detail: url },
+    );
   }
 
   const text = await response.text();
@@ -89,11 +130,11 @@ export async function runAudit(file: File, url = getApiUrl()): Promise<AuditRepo
   }
 }
 
-export async function pingApi(url = getApiUrl()): Promise<boolean> {
+/** GET {base}/ — expects { message: "SIH26155 Backend is running!" } */
+export async function pingApi(base = getApiBaseUrl()): Promise<boolean> {
   try {
-    const origin = new URL(url).origin;
-    await fetch(`${origin}/docs`, { method: "GET", mode: "no-cors" });
-    return true;
+    const res = await fetch(`${stripEndpoint(base)}/`, { method: "GET" });
+    return res.ok;
   } catch {
     return false;
   }

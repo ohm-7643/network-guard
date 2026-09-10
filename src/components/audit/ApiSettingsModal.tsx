@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DEFAULT_API_URL } from "@/lib/audit-api";
+import { DEFAULT_API_BASE_URL } from "@/lib/audit-api";
 
 interface ApiSettingsModalProps {
   open: boolean;
@@ -32,7 +32,10 @@ export function ApiSettingsModal({ open, apiUrl, onOpenChange, onSave }: ApiSett
         <DialogHeader>
           <DialogTitle>Backend connection</DialogTitle>
           <DialogDescription>
-            The audit request is sent as multipart/form-data with the field name{" "}
+            Set the API base URL. Audit requests go to{" "}
+            <span className="font-mono text-foreground">/audit/cisco</span> and{" "}
+            <span className="font-mono text-foreground">/audit/juniper</span> as
+            multipart/form-data with the field name{" "}
             <span className="font-mono text-foreground">file</span>.
           </DialogDescription>
         </DialogHeader>
@@ -40,7 +43,7 @@ export function ApiSettingsModal({ open, apiUrl, onOpenChange, onSave }: ApiSett
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="api-url" className="text-xs uppercase tracking-widest">
-              Audit endpoint
+              API base URL
             </Label>
             <Input
               id="api-url"
@@ -51,13 +54,12 @@ export function ApiSettingsModal({ open, apiUrl, onOpenChange, onSave }: ApiSett
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            Default from VITE_API_URL:{" "}
-            <span className="font-mono text-foreground">{DEFAULT_API_URL}</span>
+            Default: <span className="font-mono text-foreground">{DEFAULT_API_BASE_URL}</span>
           </p>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setValue(DEFAULT_API_URL)}>
+          <Button variant="outline" onClick={() => setValue(DEFAULT_API_BASE_URL)}>
             Reset
           </Button>
           <Button
