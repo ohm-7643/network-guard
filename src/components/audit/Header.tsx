@@ -57,11 +57,11 @@ export function Header({
           <span className="rounded border border-pass/40 bg-pass/10 px-2 py-1 font-medium text-pass">
             Cisco IOS · Active
           </span>
-          <span className="rounded border border-border bg-muted px-2 py-1 text-muted-foreground">
-            Juniper · Soon
+          <span className="rounded border border-pass/40 bg-pass/10 px-2 py-1 font-medium text-pass">
+            Juniper Junos · Active
           </span>
           <span className="rounded border border-border bg-muted px-2 py-1 text-muted-foreground">
-            Arista · Soon
+            Arista EOS · Coming Soon
           </span>
         </div>
 
