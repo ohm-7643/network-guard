@@ -196,6 +196,8 @@ function AuditorPage() {
         ) : (
           <FileDropzone
             file={file}
+            vendor={vendor}
+            onVendorChange={changeVendor}
             onSelect={selectFile}
             onRun={() => void handleRun()}
             onLoadSample={loadSample}
@@ -209,8 +211,8 @@ function AuditorPage() {
         apiUrl={apiUrl}
         onOpenChange={setSettingsOpen}
         onSave={(next) => {
-          setApiUrl(next);
-          setUrl(next);
+          setApiBaseUrl(next);
+          setUrl(getApiBaseUrl());
         }}
       />
     </div>
