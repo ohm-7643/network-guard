@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FileCode2, UploadCloud, X, Play, FlaskConical } from "lucide-react";
+import { FileCode2, UploadCloud, X, Play, FlaskConical, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/audit-api";
 
@@ -89,9 +89,23 @@ export function FileDropzone({ file, onSelect, onRun, onLoadSample, busy }: File
             <Play className="size-4" />
             Run Security Audit
           </Button>
-          <Button variant="outline" onClick={onLoadSample} disabled={busy} className="gap-2">
+          <Button
+            variant="outline"
+            onClick={() => onLoadSample("insecure")}
+            disabled={busy}
+            className="gap-2"
+          >
             <FlaskConical className="size-4" />
-            Load Sample Cisco Config
+            Insecure Config (4 issues)
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => onLoadSample("secure")}
+            disabled={busy}
+            className="gap-2"
+          >
+            <ShieldCheck className="size-4" />
+            Secure Config
           </Button>
         </div>
       </div>

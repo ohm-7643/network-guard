@@ -13,7 +13,13 @@ import { RemediationView } from "@/components/audit/RemediationView";
 import { ErrorAlert } from "@/components/audit/ErrorAlert";
 import { ApiSettingsModal } from "@/components/audit/ApiSettingsModal";
 import { getApiUrl, pingApi, runAudit, setApiUrl, validateFile, AuditError } from "@/lib/audit-api";
-import { buildDemoReport, SAMPLE_CISCO_CONFIG, type AuditReport } from "@/lib/audit-types";
+import {
+  buildDemoReport,
+  INSECURE_CISCO_CONFIG,
+  SECURE_CISCO_CONFIG,
+  type SampleKind,
+  type AuditReport,
+} from "@/lib/audit-types";
 
 export const Route = createFileRoute("/")({
   head: () => ({
