@@ -7,7 +7,7 @@ interface FileDropzoneProps {
   file: File | null;
   onSelect: (file: File | null) => void;
   onRun: () => void;
-  onLoadSample: () => void;
+  onLoadSample: (kind: "insecure" | "secure") => void;
   busy: boolean;
 }
 
