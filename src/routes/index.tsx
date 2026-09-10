@@ -105,7 +105,7 @@ function AuditorPage() {
     const started = Date.now();
 
     try {
-      const result = demoMode ? buildDemoReport() : await runAudit(file, apiUrl);
+      const result = demoMode ? buildDemoReport(sampleKind) : await runAudit(file, apiUrl);
       const elapsed = Date.now() - started;
       if (elapsed < 3600) await new Promise((r) => setTimeout(r, 3600 - elapsed));
       setReport(result);
