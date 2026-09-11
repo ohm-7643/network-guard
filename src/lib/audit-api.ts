@@ -64,13 +64,16 @@ export class AuditError extends Error {
 export const VENDOR_EXTENSIONS: Record<Vendor, string[]> = {
   cisco: [".cfg", ".txt"],
   juniper: [".conf", ".txt"],
+  arista: [".cfg", ".txt"],
 };
 
 export function validateFile(file: File, vendor: Vendor = "cisco"): string | null {
   const allowed = VENDOR_EXTENSIONS[vendor] ?? VENDOR_EXTENSIONS.cisco;
   const lower = file.name.toLowerCase();
   if (!allowed.some((ext) => lower.endsWith(ext))) {
-    return `Unsupported file type for ${vendor === "cisco" ? "Cisco IOS" : "Juniper Junos"}. Upload a ${allowed.join(" or ")} configuration file.`;
+    const vendorLabel =
+      vendor === "cisco" ? "Cisco IOS" : vendor === "juniper" ? "Juniper Junos" : "Arista EOS";
+    return `Unsupported file type for ${vendorLabel}. Upload a ${allowed.join(" or ")} configuration file.`;
   }
   if (file.size === 0) return "The selected file is empty.";
   if (file.size > 5 * 1024 * 1024) return "File is larger than 5 MB.";

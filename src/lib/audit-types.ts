@@ -1,8 +1,9 @@
-export type Vendor = "cisco" | "juniper";
+export type Vendor = "cisco" | "juniper" | "arista";
 
 export const VENDOR_LABELS: Record<Vendor, string> = {
   cisco: "Cisco IOS",
   juniper: "Juniper Junos",
+  arista: "Arista EOS",
 };
 
 export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
@@ -214,11 +215,44 @@ export const JUNIPER_INSECURE_CONFIG = `system {
 }
 `;
 
+export const ARISTA_SECURE_CONFIG = `!
+hostname DC1-LEAF-01
+service password-encryption
+!
+no management telnet
+management ssh
+   idle-timeout 5
+!
+logging host 10.0.0.20
+logging level all informational
+!
+end
+`;
+
+export const ARISTA_INSECURE_CONFIG = `!
+hostname BAD-LEAF-01
+no service password-encryption
+!
+management telnet
+   no shutdown
+management ssh
+   idle-timeout 0
+!
+no logging host
+!
+end
+`;
+
 export function sampleConfig(vendor: Vendor, kind: SampleKind): { name: string; body: string } {
   if (vendor === "juniper") {
     return kind === "secure"
       ? { name: "edge-rtr-01.conf", body: JUNIPER_SECURE_CONFIG }
       : { name: "bad-edge-rtr-01.conf", body: JUNIPER_INSECURE_CONFIG };
+  }
+  if (vendor === "arista") {
+    return kind === "secure"
+      ? { name: "dc1-leaf-01.cfg", body: ARISTA_SECURE_CONFIG }
+      : { name: "bad-leaf-01.cfg", body: ARISTA_INSECURE_CONFIG };
   }
   return kind === "secure"
     ? { name: "sec-rtr-01_running-config.cfg", body: SECURE_CISCO_CONFIG }
@@ -232,10 +266,102 @@ export function buildDemoReport(
   if (vendor === "juniper") {
     return kind === "secure" ? juniperSecureReport() : juniperInsecureReport();
   }
+  if (vendor === "arista") {
+    return kind === "secure" ? aristaSecureReport() : aristaInsecureReport();
+  }
   return kind === "secure" ? secureReport() : insecureReport();
 }
 
 const JCIS = "CIS Juniper Junos Benchmark";
+const ACIS = "CIS Arista EOS Benchmark";
+
+function aristaFindings(status: FindingStatus): Finding[] {
+  const passing = status === "PASS";
+  return [
+    {
+      rule_id: "CIS-EOS-1.1",
+      rule: "Telnet Service Disabled",
+      framework: `${ACIS} · NIST SP 800-53 Rev.5 AC-17`,
+      status,
+      severity: "CRITICAL",
+      message: passing
+        ? "Telnet is disabled for device management."
+        : "Telnet management is enabled, exposing administrative sessions in cleartext.",
+      evidence: passing ? "no management telnet" : "management telnet\n   no shutdown",
+      recommendation: passing ? "" : "Disable Telnet and permit encrypted SSH management only.",
+      cli_remediation: passing
+        ? ""
+        : "configure terminal\nno management telnet\nmanagement ssh\nend\nwrite memory",
+    },
+    {
+      rule_id: "CIS-EOS-1.2",
+      rule: "Management Session Timeout",
+      framework: `${ACIS} · NIST SP 800-53 Rev.5 AC-11`,
+      status,
+      severity: "HIGH",
+      message: passing
+        ? "SSH management sessions have a five-minute idle timeout."
+        : "SSH management sessions do not expire when left idle.",
+      evidence: passing ? "management ssh\n   idle-timeout 5" : "management ssh\n   idle-timeout 0",
+      recommendation: passing ? "" : "Set a short idle timeout for SSH management sessions.",
+      cli_remediation: passing
+        ? ""
+        : "configure terminal\nmanagement ssh\n   idle-timeout 5\nend\nwrite memory",
+    },
+    {
+      rule_id: "CIS-EOS-2.1",
+      rule: "Remote Logging Configured",
+      framework: `${ACIS} · NIST SP 800-53 Rev.5 AU-4`,
+      status,
+      severity: "MEDIUM",
+      message: passing
+        ? "System events are forwarded to a remote log collector."
+        : "No remote logging host is configured, preventing off-device audit retention.",
+      evidence: passing ? "logging host 10.0.0.20" : "no logging host",
+      recommendation: passing ? "" : "Forward informational events to a centralized logging server.",
+      cli_remediation: passing
+        ? ""
+        : "configure terminal\nlogging host 10.0.0.20\nlogging level all informational\nend\nwrite memory",
+    },
+    {
+      rule_id: "CIS-EOS-1.3",
+      rule: "Password Encryption Enabled",
+      framework: `${ACIS} · NIST SP 800-53 Rev.5 IA-5`,
+      status,
+      severity: "HIGH",
+      message: passing
+        ? "Password encryption is enabled globally."
+        : "Password encryption is disabled, allowing credentials to appear in readable form.",
+      evidence: passing ? "service password-encryption" : "no service password-encryption",
+      recommendation: passing ? "" : "Enable global password encryption and rotate exposed credentials.",
+      cli_remediation: passing
+        ? ""
+        : "configure terminal\nservice password-encryption\nend\nwrite memory",
+    },
+  ];
+}
+
+function aristaInsecureReport(): AuditReport {
+  const findings = aristaFindings("FAIL");
+  return normalizeReport({
+    hostname: "BAD-LEAF-01",
+    vendor: "Arista EOS",
+    timestamp: new Date().toISOString(),
+    total_rules: findings.length,
+    findings,
+  });
+}
+
+function aristaSecureReport(): AuditReport {
+  const findings = aristaFindings("PASS");
+  return normalizeReport({
+    hostname: "DC1-LEAF-01",
+    vendor: "Arista EOS",
+    timestamp: new Date().toISOString(),
+    total_rules: findings.length,
+    findings,
+  });
+}
 
 function juniperInsecureReport(): AuditReport {
   const findings: Finding[] = [

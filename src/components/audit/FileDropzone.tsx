@@ -14,7 +14,7 @@ interface FileDropzoneProps {
   busy: boolean;
 }
 
-const VENDORS: Vendor[] = ["cisco", "juniper"];
+const VENDORS: Vendor[] = ["cisco", "juniper", "arista"];
 
 export function FileDropzone({
   file,
@@ -32,13 +32,12 @@ export function FileDropzone({
   const accept = extensions.join(",");
   const acceptLabel = `${extensions.join(" · ")} · max 5 MB`;
   const headline =
-    vendor === "juniper"
-      ? "Upload a Juniper Junos configuration"
-      : "Upload a Cisco IOS running-config";
-  const subline =
-    vendor === "juniper"
-      ? "or click to browse — configuration exports from Juniper Junos"
-      : "or click to browse — running-config exports from Cisco IOS";
+    vendor === "cisco"
+      ? "Upload a Cisco IOS running-config"
+      : vendor === "juniper"
+        ? "Upload a Juniper Junos configuration"
+        : "Upload an Arista EOS configuration";
+  const subline = `or click to browse — configuration exports from ${VENDOR_LABELS[vendor]}`;
 
   return (
     <section className="rounded-lg border border-border bg-card">
@@ -141,7 +140,7 @@ export function FileDropzone({
             className="gap-2"
           >
             <FlaskConical className="size-4" />
-            {vendor === "juniper" ? "Juniper Insecure Config" : "Cisco Insecure Config"}
+            {VENDOR_LABELS[vendor]} Insecure Config
           </Button>
           <Button
             variant="outline"
@@ -150,7 +149,7 @@ export function FileDropzone({
             className="gap-2"
           >
             <ShieldCheck className="size-4" />
-            {vendor === "juniper" ? "Juniper Secure Config" : "Cisco Secure Config"}
+            {VENDOR_LABELS[vendor]} Secure Config
           </Button>
         </div>
       </div>

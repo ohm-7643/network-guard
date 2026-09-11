@@ -33,10 +33,12 @@ export function ApiSettingsModal({ open, apiUrl, onOpenChange, onSave }: ApiSett
           <DialogTitle>Backend connection</DialogTitle>
           <DialogDescription>
             Set the API base URL. Audit requests go to{" "}
-            <span className="font-mono text-foreground">/audit/cisco</span> and{" "}
-            <span className="font-mono text-foreground">/audit/juniper</span> as
+            <span className="font-mono text-foreground">/audit/cisco</span>,{" "}
+            <span className="font-mono text-foreground">/audit/juniper</span>, and{" "}
+            <span className="font-mono text-foreground">/audit/arista</span> as
             multipart/form-data with the field name{" "}
             <span className="font-mono text-foreground">file</span>.
+            The connection check uses <span className="font-mono text-foreground">/</span>.
           </DialogDescription>
         </DialogHeader>
 
