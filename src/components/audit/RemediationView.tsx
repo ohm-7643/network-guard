@@ -74,7 +74,7 @@ export function RemediationView({ report }: { report: AuditReport }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Terminal className="size-4 text-primary" />
-              Consolidated Cisco IOS configuration script
+              Consolidated configuration script
             </h3>
             <CopyCliButton text={`configure terminal\n!\n${combinedCli}\n!\nend\nwrite memory`} label="Copy Script" />
           </div>
@@ -154,7 +154,7 @@ function ActionItem({ finding, index }: { finding: Finding; index: number }) {
           <div>
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-[11px] uppercase tracking-widest text-destructive">
-                <Terminal className="size-3" /> Cisco IOS CLI remediation
+               <Terminal className="size-3" /> CLI remediation
               </p>
               <CopyCliButton text={finding.cli_remediation} />
             </div>

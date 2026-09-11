@@ -35,13 +35,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Audit multi-vendor network device configurations against CIS benchmarks and get prioritized Cisco IOS remediation steps.",
+          "Audit Cisco IOS, Juniper Junos, and Arista EOS configurations against CIS benchmarks with prioritized remediation.",
       },
       { property: "og:title", content: "SIH26155 · Network Security Compliance Auditor" },
       {
         property: "og:description",
         content:
-          "Upload a Cisco running-config and get a compliance score, severity breakdown and CLI remediation plan.",
+          "Upload a Cisco, Juniper, or Arista configuration and get a compliance score, severity breakdown, and CLI remediation plan.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
